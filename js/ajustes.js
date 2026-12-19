@@ -62,6 +62,12 @@ function avisarEvento(m) {
 let layout = ler('layout') || 'grade';
 let mostrarChat = ler('chat') !== '0';
 // Flex-Grid: testa quantas colunas deixam cada tela (16:9) o maior possível
+// proporção de cada tela: a do vídeo que está chegando (16:9, 9:16 do celular, 4:3…)
+function proporcaoTela(t) {
+  if (t._prop) return t._prop;
+  const v = t.querySelector('video');
+  return v && v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 9;
+}
 function arrumarFlex() {
   const g = $('grade'), telas = [...g.querySelectorAll('.tela')];
   if (layout !== 'flex') { telas.forEach(t => { t.style.width = t.style.height = ''; }); return; }
@@ -69,14 +75,17 @@ function arrumarFlex() {
   const cs = getComputedStyle(g), gap = parseFloat(cs.columnGap || cs.gap) || 10;
   const W = g.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 1;
   const H = g.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 1;
-  let melhor = 0;
-  for (let cols = 1; cols <= n; cols++) {
-    const rows = Math.ceil(n / cols);
-    const w = Math.min((W - gap * (cols - 1)) / cols, ((H - gap * (rows - 1)) / rows) * 16 / 9);
-    if (w > melhor) melhor = w;
-  }
-  melhor = Math.max(120, Math.floor(melhor));
-  telas.forEach(t => { t.style.width = melhor + 'px'; t.style.height = Math.floor(melhor * 9 / 16) + 'px'; });
+  const props = telas.map(proporcaoTela);
+  // a maior altura de linha em que todas cabem, cada uma no formato dela
+  const cabe = h => {
+    let linhas = 1, x = 0;
+    for (const a of props) { const w = Math.min(h * a, W); if (x > 0 && x + gap + w > W) { linhas++; x = w; } else x += (x > 0 ? gap : 0) + w; }
+    return linhas * h + (linhas - 1) * gap <= H;
+  };
+  let lo = 60, hi = Math.max(60, H);
+  for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (cabe(m)) lo = m; else hi = m; }
+  const h = Math.floor(lo);
+  telas.forEach((t, i) => { const w = Math.min(h * props[i], W); t.style.width = Math.floor(w) + 'px'; t.style.height = Math.floor(w / props[i]) + 'px'; });
 }
 new ResizeObserver(() => arrumarFlex()).observe($('grade'));
 function aplicarLayout() {

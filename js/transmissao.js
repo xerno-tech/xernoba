@@ -3,8 +3,6 @@
 const selVideo = $('selVideo'), selAudio = $('selAudio');
 let fonte = null, qual = ler('qual') || '6000';
 let telaLocal = null, extras = [];
-let segunda = null, telaLocal2 = null;   // 2ª tela: outra janela/aba do PC, que aparece como mais uma tela na grade
-const ligacoes = () => [...assistentes.values()].flatMap(a => [a.call, a.call2]).filter(Boolean);
 const pararExtras = () => { extras.forEach(t => t.stop()); extras = []; };
 
 // --- dispositivos (para o modo Console) ---
@@ -47,7 +45,7 @@ const restricoesVideo = () => { const [w, h] = RES[resol]; return { width: { ide
 async function aplicarVideoAoVivo() {
   const vt = stream && stream.getVideoTracks()[0]; if (!vt) return;
   try { await vt.applyConstraints(restricoesVideo()); } catch (e) {}
-  for (const c of ligacoes()) aplicarBitrate(c);
+  for (const a of assistentes.values()) aplicarBitrate(a.call);
   mostrarSaida();
 }
 function mostrarSaida() {
@@ -57,7 +55,7 @@ function mostrarSaida() {
 }
 seg('segRes', 'r', resol, v => { resol = v; salvar('resol', v); if (aoVivo) aplicarVideoAoVivo(); });
 seg('segFps', 'f', fps, v => { fps = v; salvar('fps', v); if (aoVivo) aplicarVideoAoVivo(); });
-seg('segPrio', 'p', prio, v => { prio = v; salvar('prio', v); $('dicaPrio').textContent = DICAS_PRIO[prio]; if (aoVivo) for (const c of ligacoes()) aplicarBitrate(c); });
+seg('segPrio', 'p', prio, v => { prio = v; salvar('prio', v); $('dicaPrio').textContent = DICAS_PRIO[prio]; if (aoVivo) for (const a of assistentes.values()) aplicarBitrate(a.call); });
 $('dicaPrio').textContent = DICAS_PRIO[prio];
 function mostrarPasso(id) { for (const p of ['pFonte', 'pConfig']) $(p).classList.toggle('oculto', p !== id); modal.classList.remove('oculto'); }
 function fecharModal() { modal.classList.add('oculto'); }
@@ -68,7 +66,7 @@ function atualizarQual() {
 }
 document.querySelectorAll('#segQual button').forEach(b => b.onclick = () => {
   qual = b.dataset.q; salvar('qual', qual); atualizarQual();
-  if (aoVivo) for (const c of ligacoes()) aplicarBitrate(c);
+  if (aoVivo) for (const a of assistentes.values()) aplicarBitrate(a.call);
 });
 atualizarQual();
 
@@ -143,10 +141,8 @@ async function aplicarBitrate(call) {
     if (!snd.track || snd.track.kind !== 'video') continue;
     const p = snd.getParameters();
     if (!p.encodings || !p.encodings.length) p.encodings = [{}];
-    // a 2ª tela leva metade da qualidade, para não dobrar o upload
-    const ehSegunda = !!(call.metadata && call.metadata.segunda);
-    p.encodings[0].maxBitrate = (ehSegunda ? Math.max(1500, Number(qual) / 2) : Number(qual)) * 1000;
-    p.degradationPreference = ehSegunda ? 'balanced' : prio === 'nitidez' ? 'maintain-resolution' : 'maintain-framerate';
+    p.encodings[0].maxBitrate = Number(qual) * 1000;
+    p.degradationPreference = prio === 'nitidez' ? 'maintain-resolution' : 'maintain-framerate';
     try { await snd.setParameters(p); } catch (e) {}
   }
 }
@@ -185,7 +181,6 @@ function largarAssistente(id) {
   const a = assistentes.get(id); if (!a) return;
   assistentes.delete(id);
   try { a.call && a.call.close(); } catch (e) {}
-  try { a.call2 && a.call2.close(); } catch (e) {}
   try { a.conn && a.conn.close(); } catch (e) {}
   if (aoVivo) atualizarAoVivo();
 }
@@ -205,7 +200,6 @@ function atualizarAoVivo() {
   const n = assistentes.size;
   $('pilula').textContent = `AO VIVO · ${duracao(Date.now() - inicioLive)} · ${n} assistindo`;
   atualizarSom();
-  atualizarSegunda();
   atualizarEspectadores();
 }
 setInterval(() => { if (aoVivo) atualizarAoVivo(); }, 30000);
@@ -279,64 +273,6 @@ $('btnSom').onclick = () => {
 $('btnFaixaSom').onclick = adicionarSom;
 $('btnFaixaFechar').onclick = () => { semSomOk = true; atualizarSom(); };
 
-/* ---- 2ª tela: mais uma janela ou aba (um app, a live de um amigo…) como outra tela na grade ---- */
-function atualizarSegunda() {
-  const b = $('btnSegunda'); if (!b) return;
-  b.textContent = segunda ? '✖ Tirar 2ª tela' : '➕ 2ª tela';
-  b.title = segunda ? 'Parar de transmitir a 2ª tela' : 'Transmitir também outra janela ou aba (um app, a live de um amigo…) como mais uma tela';
-}
-function enviarSegunda(id) {
-  const a = assistentes.get(id); if (!a || !segunda) return;
-  if (a.call2) try { a.call2.close(); } catch (e) {}
-  const call = peer.call(id, segunda, { sdpTransform: sdpTransmissao, metadata: { tipo: 'video', segunda: true, codec: codecTransmissao } });
-  a.call2 = call;
-  const pc = call.peerConnection;
-  if (pc) pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'connected') aplicarBitrate(call); });
-}
-async function adicionarSegunda() {
-  if (!stream) return;
-  try {
-    const so = await navigator.mediaDevices.getDisplayMedia({
-      video: { width: { max: 1920 }, height: { max: 1080 }, frameRate: { ideal: 30, max: 30 } },
-      audio: { ...SEM_PROC, restrictOwnAudio: true },
-      systemAudio: 'exclude', windowAudio: 'window', selfBrowserSurface: 'exclude', surfaceSwitching: 'include'
-    });
-    const vt = so.getVideoTracks()[0]; if (!vt) return;
-    // tela inteira aqui levaria o som do PC todo (e as conversas): fica sem som
-    if (vt.getSettings().displaySurface === 'monitor') so.getAudioTracks().forEach(t => { t.stop(); so.removeTrack(t); });
-    so.getAudioTracks().forEach(t => t.contentHint = 'music');
-    if (segunda) tirarSegunda(true);
-    if (!aoVivo) { so.getTracks().forEach(t => t.stop()); return; }
-    segunda = so;
-    vt.onended = () => { if (segunda === so) tirarSegunda(); };
-    if (!telaLocal2) { telaLocal2 = criarTela('eu2', nome + ' · 2ª tela', true); telaLocal2.querySelectorAll('[data-a=lapis]').forEach(b => b.remove()); if (telaLocal && telaLocal.parentNode === telaLocal2.parentNode) telaLocal.after(telaLocal2); arrumarFlex(); }
-    telaLocal2.querySelector('video').srcObject = so;
-    telaLocal2.querySelector('.aviso').classList.add('oculto');
-    for (const id of assistentes.keys()) enviarSegunda(id);
-    atualizarSegunda();
-    toast('➕ 2ª tela no ar' + (so.getAudioTracks().length ? ', com o som dela.' : ', sem som.') + ' Ela aparece para a galera como mais uma tela sua.');
-  } catch (e) {
-    if (e.name !== 'NotAllowedError') toast('Não deu para pegar a 2ª tela: ' + esc(e.message), 'erro');
-  }
-}
-function tirarSegunda(trocando) {
-  const so = segunda; if (!so) return;
-  segunda = null;
-  so.getTracks().forEach(t => { t.onended = null; t.stop(); });
-  for (const a of assistentes.values()) {
-    if (a.call2) { try { a.call2.close(); } catch (e) {} a.call2 = null; }
-    if (!trocando) try { a.conn && a.conn.open && a.conn.send({ tipo: 'semSegunda' }); } catch (e) {}
-  }
-  if (trocando) return;
-  if (telaLocal2) {
-    telaSaiu(telaLocal2);
-    if (telaLocal2._painel) { clearInterval(telaLocal2._painel.tm); telaLocal2._painel = null; }
-    telaLocal2.remove(); telaLocal2 = null; atualizarVazio();
-  }
-  atualizarSegunda();
-}
-$('btnSegunda').onclick = () => segunda ? tirarSegunda() : adicionarSegunda();
-
 async function iniciarTransmissao() {
   try {
     const { s, faltaSom } = await capturar();
@@ -365,7 +301,6 @@ async function iniciarTransmissao() {
   }
 }
 function pararTransmissao() {
-  tirarSegunda();
   if (stream) { stream.getVideoTracks().forEach(t => t.onended = null); stream.getTracks().forEach(t => { t.onended = null; t.stop(); }); }
   pararExtras();
   stream = null; aoVivo = false; esconderAvisoJogo();

@@ -75,6 +75,9 @@ function medirImagem(t) {
 function acompanharImagem(t, v) {
   v.addEventListener('loadedmetadata', () => medirImagem(t));
   v.addEventListener('resize', () => medirImagem(t));   // a pessoa trocou a resolução da captura
+  // o formato do vídeo (9:16, 16:9…) decide o tamanho da tela na grade
+  const formato = () => { if (typeof arrumarFlex === 'function') requestAnimationFrame(arrumarFlex); };
+  v.addEventListener('loadedmetadata', formato); v.addEventListener('resize', formato);
   obsImagem.observe(t);
 }
 // ---- som de cada transmissão: passa por um ganho para poder ir até 200% ----
@@ -154,7 +157,6 @@ function assistir(m) {
   const tela = criarTela(m.id, m.nome, false);
   const conn = peer.connect(m.id, { reliable: true, metadata: { tipo: 'assistir' } });
   const item = { conn, call: null, tela };
-  conn.on('data', d => { if (d && d.tipo === 'semSegunda' && assistindo.get(m.id) === item) fecharSegunda(m.id); });
   assistindo.set(m.id, item);
   conn.on('close', () => { if (assistindo.get(m.id) === item) reabrirTela(m.id, 'a ligação fechou'); });
   renderLista(); enviarEstado();
@@ -184,7 +186,6 @@ function reabrirTela(id, motivo) {
 }
 function pararDeAssistir(id) {
   const it = assistindo.get(id); if (!it) return;
-  fecharSegunda(id);
   assistindo.delete(id);
   try { it.call && it.call.close(); } catch (e) {}
   try { it.conn.close(); } catch (e) {}

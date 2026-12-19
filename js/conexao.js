@@ -70,8 +70,8 @@ async function iniciarConexao() {
     if (!conn.metadata || conn.metadata.tipo !== 'assistir') return;
     if (!naSala(conn.peer)) { conn.on('open', () => conn.close()); return; }
     assistentes.set(conn.peer, { conn, call: null });
-    conn.on('open', () => { enviarPara(conn.peer); if (segunda) enviarSegunda(conn.peer); atualizarAoVivo(); });
-    const sair = () => { const a = assistentes.get(conn.peer); if (a && a.call) try { a.call.close(); } catch (e) {} if (a && a.call2) try { a.call2.close(); } catch (e) {} assistentes.delete(conn.peer); atualizarAoVivo(); };
+    conn.on('open', () => { enviarPara(conn.peer); atualizarAoVivo(); });
+    const sair = () => { const a = assistentes.get(conn.peer); if (a && a.call) try { a.call.close(); } catch (e) {} assistentes.delete(conn.peer); atualizarAoVivo(); };
     conn.on('close', sair); conn.on('error', sair);
   });
 
@@ -86,7 +86,6 @@ async function iniciarConexao() {
     }
     const it = assistindo.get(call.peer);
     if (!it) { try { call.close(); } catch (e) {} return; }
-    if (call.metadata && call.metadata.segunda) { receberSegunda(it, call); return; }
     call.answer(undefined, { sdpTransform: sdpAssistir(call.metadata && call.metadata.codec) });
     if (it.call && it.call !== call) try { it.call.close(); } catch (e) {}
     it.call = call;
@@ -130,40 +129,4 @@ async function iniciarConexao() {
   peer.on('disconnected', () => { if (peer !== estePeer || estePeer.destroyed) return; anotarConexao('📡 Você caiu do servidor da Midori (as telas e a voz continuam); reconectando'); inicioTentativa = Date.now(); setTimeout(() => { try { peer.reconnect(); } catch (e) {} }, 2000); });
   if (saidaLigada) return; saidaLigada = true;
   window.addEventListener('beforeunload', () => { if (avisoDoHub) avisoDoHub(`${nome} saiu da sala`, null, null, 'saiu', euId); saindo = true; try { hubConn && hubConn.open && hubConn.send({ tipo: 'tchau' }); } catch (e) {} try { peer.destroy(); } catch (e) {} try { hubPeer && hubPeer.destroy(); } catch (e) {} });
-}
-
-// 2ª tela de quem eu assisto: chega numa ligação à parte e vira mais uma tela na grade, com som e volume próprios
-function receberSegunda(it, call) {
-  const id = call.peer;
-  if (it._semSegunda) { try { call.close(); } catch (e) {} return; }   // a pessoa fechou essa tela
-  call.answer(undefined, { sdpTransform: sdpAssistir(call.metadata && call.metadata.codec) });
-  if (it.call2 && it.call2 !== call) try { it.call2.close(); } catch (e) {}
-  it.call2 = call;
-  if (!it.tela2) {
-    const t = criarTela(id, nomeDe(id) + ' · 2ª tela', false);
-    t._segunda = true;
-    t.querySelectorAll('[data-a=lapis], [data-a=jogo]').forEach(b => b.remove());   // rabisco e jogo ficam na tela principal
-    t.querySelector('[data-a=fechar]').onclick = () => { it._semSegunda = true; fecharSegunda(id); };
-    if (it.tela.parentNode === t.parentNode) it.tela.after(t);   // logo depois da tela principal da pessoa
-    it.tela2 = t;
-  }
-  const t = it.tela2, v = t.querySelector('video'), aviso = t.querySelector('.aviso');
-  call.on('stream', s => {
-    v.srcObject = s; ligarSom(t, s); aviso.classList.add('oculto');
-    v.play().catch(e => { if (e.name === 'NotAllowedError') { aviso.textContent = '🔊 Clique para ouvir'; aviso.classList.add('clicavel'); aviso.classList.remove('oculto');
-      aviso.onclick = e2 => { e2.stopPropagation(); v.play().catch(() => {}); if (ctxTelas) ctxTelas.resume().catch(() => {}); aviso.classList.add('oculto'); }; } });
-  });
-  const pc = call.peerConnection;
-  if (pc) pc.addEventListener('connectionstatechange', () => {
-    if (pc.connectionState === 'failed' && it.call2 === call) fecharSegunda(id);
-  });
-}
-function fecharSegunda(id) {
-  const it = assistindo.get(id); if (!it) return;
-  if (it.call2) { try { it.call2.close(); } catch (e) {} it.call2 = null; }
-  const t = it.tela2; if (!t) return;
-  it.tela2 = null;
-  if (t._fonte) try { t._fonte.disconnect(); t._ganho.disconnect(); } catch (e) {}
-  if (t._painel) { clearInterval(t._painel.tm); t._painel = null; }
-  telaSaiu(t); t.remove(); atualizarVazio();
 }

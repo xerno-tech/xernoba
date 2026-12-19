@@ -612,3 +612,13 @@ body.limpo .jogoTela { display:none; }
 @media (orientation:portrait) and (min-width:761px) {
   #grade.flex { align-content:flex-start; }
 }
+
+/* live de amigo (Twitch/YouTube) como mais uma tela */
+.tela.junto iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+.tela.junto .juntoBarra { position:absolute; left:0; right:0; top:0; z-index:4; display:flex; gap:8px; align-items:center; padding:8px 10px;
+                          background:linear-gradient(rgba(0,0,0,.8), transparent); opacity:0; transition:opacity .2s; pointer-events:none; }
+.tela.junto:hover .juntoBarra { opacity:1; pointer-events:auto; }
+.tela.junto .juntoBarra .n { flex:1; font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-shadow:0 1px 3px #000; }
+.tela.junto .juntoBarra button { padding:5px 10px; font-size:12px; background:rgba(var(--fundoRGB),.85); border:1px solid rgba(255,255,255,.12); }
+#btnJunto.ativo { color:var(--acc); }
+@media (max-width:760px) { #btnJunto { font-size:0; padding:6px; } #btnJunto::before { content:"📺"; font-size:17px; } }

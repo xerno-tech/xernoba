@@ -177,6 +177,7 @@ function virarHub() {
                     jogo: d.live ? jogoConferido(String(d.jogo || '').slice(0, 60), c.peer, d.token) : '', jogoCapa: d.live && capaValida(d.jogoCapa) ? d.jogoCapa : null, _did: disc && disc.id ? String(disc.id) : (antes && antes._did) || null,
                     vendo: Array.isArray(d.vendo) ? d.vendo.slice(0, 8).map(x => String(x).slice(0, 64)) : [],
                     liveMs: d.live ? Math.max(0, Math.min(Number(d.liveMs) || 0, 7 * 864e5)) : 0,
+                    junto: /^(twitch:[a-z0-9_]{2,25}|youtube:[A-Za-z0-9_-]{11})$/.test(String(d.junto || '')) ? d.junto : '',
                     silenciado: silenciados.has(ccid), admin,
                     foto: d.usarFoto && disc && disc.id && disc.avatar ? `https://cdn.discordapp.com/avatars/${disc.id}/${disc.avatar}.png?size=64` : null,
                     cor: /^#[0-9a-f]{6}$/i.test(d.cor || '') ? d.cor : null, emoji: d.emoji ? String(d.emoji).slice(0, 8) : null };
@@ -371,7 +372,7 @@ function conectarHub() {
   conn.on('data', d => {
     conn._ultimo = Date.now();
     if (!d) return;
-    if (d.tipo === 'lista') { for (const m of d.membros) if (m.live) m._inicioLocal = Date.now() - (m.liveMs || 0); membros = d.membros; if (d.regras) regrasSala = d.regras; renderLista(); atualizarAdminUI(); atualizarEspectadores(); }
+    if (d.tipo === 'lista') { for (const m of d.membros) if (m.live) m._inicioLocal = Date.now() - (m.liveMs || 0); membros = d.membros; if (d.regras) regrasSala = d.regras; renderLista(); atualizarJunto(); atualizarAdminUI(); atualizarEspectadores(); }
     else if (d.tipo === 'thumb') { miniaturasRec.set(d.id, d.img); if (previaDe === d.id) $('previaHover').querySelector('img').src = d.img; const li = document.querySelector(`#vazio [data-mini="${CSS.escape(d.id)}"]`); if (li) li.src = d.img; }
     else if (d.tipo === 'reacoesMsg') { atualizarChips(d.uid, d.reacoes); }
     else if (d.tipo === 'digitando') { digitandoAgora.set(d.id, { nome: d.nome, ate: Date.now() + 4000 }); mostrarDigitando(); }
@@ -412,7 +413,7 @@ let jaEntrei = false;
 function enviarEstado() {
   if (!hubConn || !hubConn.open) return;
   hubConn.send({ tipo: 'estado', nome, live: aoVivo, voz: emVoz, mudo: emVoz && mudo, cor: perfil.cor, emoji: perfil.emoji, voltando: jaEntrei, ausente, versao: VERSAO, liveMs: aoVivo && inicioLive ? Date.now() - inicioLive : 0,
-                 vendo: [...assistindo.keys()].slice(0, 8), jogo: aoVivo ? jogoAtual : '', jogoCapa: aoVivo ? jogoCapa : '', cid, senha: senhaSala, adminKey, token: tokenLogin, usarFoto: perfil.foto });
+                 vendo: [...assistindo.keys()].slice(0, 8), jogo: aoVivo ? jogoAtual : '', jogoCapa: aoVivo ? jogoCapa : '', junto: juntoMeu, cid, senha: senhaSala, adminKey, token: tokenLogin, usarFoto: perfil.foto });
   jaEntrei = true;
 }
 setInterval(enviarEstado, 5000);
