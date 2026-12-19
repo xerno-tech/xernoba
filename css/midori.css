@@ -602,3 +602,13 @@ body.limpo .jogoTela { display:none; }
 #telaDiag .diagCaixa { width:min(760px,100%); }
 #diagTexto { width:100%; height:min(60vh,520px); resize:vertical; font:12px/1.45 ui-monospace,Consolas,monospace; white-space:pre; overflow:auto;
   background:var(--panel2); color:var(--txt); border:1px solid var(--linha); border-radius:10px; padding:10px; box-sizing:border-box; }
+
+/* monitor em pé (ou janela estreita): a barra quebra em duas linhas e as telas ficam no topo, uma embaixo da outra */
+@media (orientation:portrait) and (min-width:761px), (min-width:761px) and (max-width:1250px) {
+  #barra { flex-wrap:wrap; row-gap:8px; }
+  .esp { flex-basis:100%; height:0; }
+  #aoVivoBox, #vozBox { flex-wrap:wrap; }
+}
+@media (orientation:portrait) and (min-width:761px) {
+  #grade.flex { align-content:flex-start; }
+}
