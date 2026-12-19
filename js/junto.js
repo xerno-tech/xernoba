@@ -48,6 +48,7 @@ function atualizarJunto() {
     const t = telasJunto.get(v) || criarTelaJunto(v);
     t.querySelector('.n').textContent = `📺 ${linksJunto(v).nome} · colocada por ${nomes.join(', ')}`;
   }
+  atualizarAbasChat(ativas);
   const b = $('btnJunto');
   b.textContent = juntoMeu ? '📺 Tirar live' : '📺 Live de amigo';
   b.classList.toggle('ativo', !!juntoMeu);
@@ -61,3 +62,38 @@ $('btnJunto').onclick = () => {
   juntoMeu = v; juntoFechados.delete(v); enviarEstado();
   toast('📺 Live colocada para a sala. Cada um assiste direto da ' + (v.startsWith('twitch') ? 'Twitch' : 'YouTube') + ', sem gastar a sua internet.');
 };
+
+/* ---- chat da live: uma aba no chat para alternar entre o chat da sala e o da Twitch/YouTube ---- */
+let abaChat = 'sala';
+const chatsLive = new Map();   // valor → iframe (fica carregado para não perder o chat ao alternar)
+function urlChatLive(valor) {
+  const [tipo, id] = valor.split(':');
+  return tipo === 'twitch' ? `https://www.twitch.tv/embed/${id}/chat?parent=${location.hostname}&darkpopout`
+                           : `https://www.youtube.com/live_chat?v=${id}&embed_domain=${location.hostname}`;
+}
+function mostrarAbaChat(aba) {
+  abaChat = aba;
+  document.querySelectorAll('#abasChat .abaChat').forEach(b => b.classList.toggle('sel', b.dataset.chat === aba));
+  const fora = aba !== 'sala';
+  $('chat').classList.toggle('chatFora', fora);
+  $('chatLive').classList.toggle('oculto', !fora);
+  if (fora && !chatsLive.has(aba)) {
+    const f = document.createElement('iframe'); f.src = urlChatLive(aba); f.title = 'Chat da live';
+    chatsLive.set(aba, f); $('chatLive').appendChild(f);
+  }
+  for (const [v, f] of chatsLive) f.classList.toggle('oculto', v !== aba);
+  if (!fora) { const box = $('msgs'); box.scrollTop = box.scrollHeight; }
+}
+function atualizarAbasChat(ativas) {
+  const h = $('abasChat');
+  for (const b of [...h.querySelectorAll('.abaChat')]) if (b.dataset.chat !== 'sala' && !ativas.has(b.dataset.chat)) b.remove();
+  for (const [v, f] of [...chatsLive]) if (!ativas.has(v)) { f.remove(); chatsLive.delete(v); }
+  for (const v of ativas.keys()) if (!h.querySelector(`.abaChat[data-chat="${v}"]`)) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'abaChat'; b.dataset.chat = v;
+    b.textContent = v.startsWith('twitch') ? '🟣 ' + linksJunto(v).nome : '▶️ YouTube';
+    b.title = 'Chat da live (para escrever, entre na sua conta da Twitch/YouTube por ali)';
+    h.appendChild(b);
+  }
+  if (abaChat !== 'sala' && !ativas.has(abaChat)) mostrarAbaChat('sala');
+}
+$('abasChat').onclick = e => { const b = e.target.closest('.abaChat'); if (b) mostrarAbaChat(b.dataset.chat); };
